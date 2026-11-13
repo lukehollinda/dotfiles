@@ -9,8 +9,9 @@
 # branch, or, for a session, any pane runs Claude. A branch merged into the
 # local default branch is deleted with its worktree.
 #
-# Run without a terminal on stdin, as an agent does, it closes agent tabs only
-# and reports a refusal on stderr with exit status 1.
+# Run without a terminal on stdin, as an agent does, it closes agent tabs only,
+# including the tab of a launch that failed, and reports a refusal on stderr
+# with exit status 1.
 #   $1 = session, $2 = the pane to close from
 
 session="$1"
@@ -30,13 +31,24 @@ foreground() {
 
 blocks_json=$(rex block ls -s "$session" --json)
 cwd=$(foreground "$block" cwd)
-worktree=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)
+# A pane whose program has exited has no cwd, and git -C "" reads the caller's.
+worktree=$([[ -n "$cwd" ]] && git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)
 [[ "$worktree" == */.claude/worktrees/* ]] || worktree=""
 
-if [[ -n "$worktree" ]]; then
-    window=$(jq -r --arg b "$block" '.blocks[] | select(.block_id == $b) | .window_id' <<<"$blocks_json")
-    blocks=$(jq -r --arg w "$window" '.blocks[] | select(.window_id == $w) | .block_id' <<<"$blocks_json")
+window=$(jq -r --arg b "$block" '.blocks[] | select(.block_id == $b) | .window_id' <<<"$blocks_json")
+blocks=$(jq -r --arg w "$window" '.blocks[] | select(.window_id == $w) | .block_id' <<<"$blocks_json")
 
+# A launch that failed before Claude made a worktree leaves its tab open on the
+# error, with no process to read a cwd from. Rex does not report a pane's
+# command, so the test is that no program is left running in the tab.
+dead_launch() {
+    [[ -n "$blocks" ]] || return 1
+    for b in $blocks; do
+        rex block call -s "$session" -b "$b" process | jq -e '.last_exit != null' >/dev/null || return 1
+    done
+}
+
+if [[ -n "$worktree" ]]; then
     [[ -n "$(git -C "$worktree" status --porcelain)" ]] && refuse "Uncommitted changes in $worktree."
     default=$(git -C "$worktree" symbolic-ref --short refs/remotes/origin/HEAD)
     base=$(git -C "$worktree" rev-parse --abbrev-ref '@{u}' 2>/dev/null) || base=$default
@@ -45,8 +57,10 @@ if [[ -n "$worktree" ]]; then
     git -C "$worktree" rev-parse --verify --quiet "refs/heads/$main" >/dev/null || main=$base
     unpushed=$(git -C "$worktree" rev-list --count HEAD --not "$base" "$main")
     (( unpushed > 0 )) && refuse "$unpushed commits in $worktree are not on $base or $main."
+elif [[ ! -t 0 ]]; then
+    dead_launch || refuse "${cwd:-$block} is not in an agent worktree."
 else
-    [[ -t 0 ]] || refuse "${cwd:-$block} is not in an agent worktree."
+    window=""
     blocks=$(jq -r '.blocks[].block_id' <<<"$blocks_json")
     for b in $blocks; do
         [[ "$(foreground "$b" name)" == "claude" ]] && refuse "Claude is running in this session; quit it first."
@@ -93,6 +107,8 @@ if [[ -n "$worktree" ]]; then
     if [[ -n "$branch" ]] && git -C "$repo" merge-base --is-ancestor "$branch" "$main"; then
         git -C "$repo" branch -d "$branch"
     fi
+fi
+if [[ -n "$window" ]]; then
     rex window close -s "$session" "$window"
 else
     rex kill "$session"
