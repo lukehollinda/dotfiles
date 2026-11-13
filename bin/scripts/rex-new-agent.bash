@@ -14,7 +14,9 @@
 
 common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir) || exit 1
 repo=$(dirname "$common")
-git -C "$repo" fetch --quiet origin
+# A worktree based on the local HEAD gains nothing from a fetch.
+[ "$(jq -r '.worktree.baseRef // empty' "$repo/.claude/settings.json" 2>/dev/null)" = head ] ||
+  git -C "$repo" fetch --quiet origin
 
 read -r -d '' prompt <<'EOF'
 This session runs in a git worktree that Claude Code created for it, on a
