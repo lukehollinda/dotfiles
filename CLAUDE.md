@@ -93,6 +93,11 @@ bin/scripts/rex-test.bash config reload   # after editing rex/*.lua
 bin/scripts/rex-test.bash server stop     # when finished
 ```
 
+After editing `rex/*.lua`, run `bin/scripts/rex-check.bash` and paste its
+output into your report. It exits 1 when the config does not load on the
+private server or a key is bound to an action that does not exist. It cannot
+check the names of client actions (`pane.focus`), which it lists.
+
 Never run `rex server stop` or `rex kill` without the wrapper: they end the
 user's sessions.
 
