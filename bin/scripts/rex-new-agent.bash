@@ -25,22 +25,37 @@ fi
 [ "$(jq -r '.worktree.baseRef // empty' "$repo/.claude/settings.json" 2>/dev/null)" = head ] ||
   git -C "$repo" fetch --quiet origin
 
-read -r -d '' prompt <<'EOF'
+# Claude Code refuses a rex command whose arguments are computed at runtime, so
+# the agent is handed the rename command with this pane's ids written out.
+window=$(rex block inspect "$REX_BLOCK" -s "$REX_SESSION" --json | jq -r '.block.window_id // empty')
+if [ -z "$window" ]; then
+  tab=
+elif [ -n "$3" ]; then
+  tab="
+Tab: the tab is named \"$3\". Keep that name unless the focus of the session
+shifts; then rename the tab with a short lowercase hyphenated label for the new
+focus. The tab keeps this topic name and does not follow the branch name.
+rex window rename -s $REX_SESSION $window <label>
+"
+else
+  tab="
+Tab: the tab is labelled \"agent\". After the first instruction you receive,
+name the tab with a short lowercase hyphenated label for what the session is
+about, whether or not there is a concrete task. Update the label if the focus
+of the session shifts. The tab keeps this topic name and does not follow the
+branch name. A bare /unsupervised is not an instruction: until one arrives the
+tab stays \"agent\".
+rex window rename -s $REX_SESSION $window <label>
+"
+fi
+
+read -r -d '' prompt <<EOF
 This session runs in a git worktree that Claude Code created for it, on a
 placeholder branch named worktree-<name>, in its own Rex tab. The tab and the
 branch are named separately.
-
-Tab: after the first instruction you receive, name the tab with a short
-lowercase hyphenated label for what the session is about, whether or not there
-is a concrete task. Skip this if the tab already has a name other than "agent".
-Update the label if the focus of the session shifts. The tab keeps this topic
-name and does not follow the branch name. A bare /unsupervised is not an
-instruction: until one arrives the tab stays "agent".
-rex window inspect -s "$REX_SESSION" "$(rex block inspect "$REX_BLOCK" --json | jq -r .block.window_id)" --json | jq -r .label
-rex window rename -s "$REX_SESSION" "$(rex block inspect "$REX_BLOCK" --json | jq -r .block.window_id)" <label>
-
+$tab
 Branch: renaming the placeholder branch is approved. Rename it to
-lh-<description> with `git branch -m` only when there is a concrete change to
+lh-<description> with \`git branch -m\` only when there is a concrete change to
 commit.
 
 The launcher that started this session runs /unsupervised as its first message,
