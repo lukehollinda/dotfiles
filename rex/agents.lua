@@ -17,7 +17,7 @@ rex.action{
         -- Kept open so an error, such as an untrusted repo, stays readable.
         -- Interactive, so the agent and its hooks see what a terminal does.
         options = {
-          command = { util.scripts .. "rex-new-agent.bash", cwd, args.prompt },
+          command = { util.scripts .. "rex-new-agent.bash", cwd, args.prompt or "", args.name },
           cwd = cwd,
           interactive = true,
           exit = { on_completion = false },

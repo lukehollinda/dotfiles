@@ -11,9 +11,16 @@
 # and sets the status line as it does when typed.
 #   $1 = a directory in the project
 #   $2 = the agent's first user message (optional)
+#   $3 = the worktree's name (optional; Claude Code generates one without it)
 
 common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir) || exit 1
 repo=$(dirname "$common")
+# Claude Code opens an existing worktree of the same name, which would put this
+# agent in another agent's checkout.
+if [ -n "$3" ] && [ -e "$repo/.claude/worktrees/$3" ]; then
+  echo "rex-new-agent: worktree $3 already exists in $repo" >&2
+  exit 1
+fi
 # A worktree based on the local HEAD gains nothing from a fetch.
 [ "$(jq -r '.worktree.baseRef // empty' "$repo/.claude/settings.json" 2>/dev/null)" = head ] ||
   git -C "$repo" fetch --quiet origin
@@ -42,4 +49,4 @@ is the user's task: after the confirmation line, carry it out.
 EOF
 
 # exec keeps claude the pane's foreground process, which rex-close.bash reads.
-cd "$repo" && exec claude --worktree --append-system-prompt "$prompt" -- "/unsupervised${2:+ $2}"
+cd "$repo" && exec claude --worktree ${3:+"$3"} --append-system-prompt "$prompt" -- "/unsupervised${2:+ $2}"
