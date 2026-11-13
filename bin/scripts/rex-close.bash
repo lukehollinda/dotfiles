@@ -69,10 +69,13 @@ for b in "${nvims[@]}"; do
     rex send-key -s "$session" -b "$b" esc
     rex send -s "$session" -b "$b" ":call writefile([len(filter(getbufinfo(), 'v:val.changed'))], '$tmpfile')"
     rex send-key -s "$session" -b "$b" enter
-    sleep 0.2
-
-    unsaved=$(cat "$tmpfile")
-    (( ${unsaved:-0} > 0 )) && refuse "nvim has unsaved changes."
+    for _ in {1..20}; do
+        [[ -s "$tmpfile" ]] && break
+        sleep 0.1
+    done
+    # An empty file is an nvim that has not answered, not one with nothing unsaved.
+    [[ -s "$tmpfile" ]] || refuse "nvim did not report its unsaved buffers."
+    (( $(<"$tmpfile") > 0 )) && refuse "nvim has unsaved changes."
 done
 
 for b in "${nvims[@]}"; do
