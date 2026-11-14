@@ -50,13 +50,18 @@ dead_launch() {
 
 if [[ -n "$worktree" ]]; then
     [[ -n "$(git -C "$worktree" status --porcelain)" ]] && refuse "Uncommitted changes in $worktree."
-    default=$(git -C "$worktree" symbolic-ref --short refs/remotes/origin/HEAD)
+    repo=$(dirname "$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)")
+    default=$(git -C "$worktree" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
     base=$(git -C "$worktree" rev-parse --abbrev-ref '@{u}' 2>/dev/null) || base=$default
     # The local default branch, which may hold merges that are not pushed.
     main=${default#origin/}
+    # A repo without origin/HEAD has no named default; the main checkout's branch stands in.
+    [[ -n "$main" ]] || main=$(git -C "$repo" branch --show-current)
     git -C "$worktree" rev-parse --verify --quiet "refs/heads/$main" >/dev/null || main=$base
-    unpushed=$(git -C "$worktree" rev-list --count HEAD --not "$base" "$main")
-    (( unpushed > 0 )) && refuse "$unpushed commits in $worktree are not on $base or $main."
+    [[ -n "$main" ]] || refuse "No default branch to compare the commits in $worktree against."
+    unpushed=$(git -C "$worktree" rev-list --count HEAD --not ${base:+"$base"} "$main") \
+        || refuse "Could not count the unmerged commits in $worktree."
+    (( unpushed > 0 )) && refuse "$unpushed commits in $worktree are not on ${base:+$base or }$main."
 elif [[ ! -t 0 ]]; then
     dead_launch || refuse "${cwd:-$block} is not in an agent worktree."
 else
@@ -100,7 +105,6 @@ done
 # This script runs in a floating pane inside what it closes, so closing is last.
 if [[ -n "$worktree" ]]; then
     # Claude Code locks the worktree while it runs; the checks above stand in for the lock.
-    repo=$(dirname "$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)")
     branch=$(git -C "$worktree" branch --show-current)
     git -C "$worktree" worktree unlock "$worktree"
     git -C "$worktree" worktree remove "$worktree" || refuse "Could not remove $worktree."
