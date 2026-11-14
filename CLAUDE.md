@@ -106,6 +106,20 @@ No app is connected to the private server, so client actions
 and nothing shows what a key press draws. Those need the user, after the merge.
 The private server still shares `~/.local/state/rex` with the live one.
 
+Never run `new_agent` to test `bin/scripts/rex-new-agent.bash`: its pane takes
+`PATH` from the login shell, so a stub `claude` on the private server's `PATH`
+is not found and a real agent starts. Start the private server with the stub
+first on `PATH`, run the launcher in a `--shell=none` pane, which keeps the
+server's `PATH`, and check that `command -v claude` prints the stub before the
+launcher runs:
+
+```sh
+bin/scripts/rex-test.bash server stop   # PATH is read when the server starts
+PATH="<stub dir>:$PATH" bin/scripts/rex-test.bash new probe
+bin/scripts/rex-test.bash run -s probe --shell=none --keep-open -- bash -c 'command -v claude'
+bin/scripts/rex-test.bash run -s probe --shell=none --keep-open -- "$PWD/bin/scripts/rex-new-agent.bash" "$PWD" "a prompt" <name>
+```
+
 ## Closing an agent's tab and worktree
 
 To close another agent's tab, remove its worktree and delete its branch, run
