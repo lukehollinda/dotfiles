@@ -3,9 +3,10 @@ local util = require("util")
 rex.action{
   name = "new_agent",
   title = "New Agent",
-  args = { prompt = "string?", focus = "boolean?", name = "string?" },
+  args = { prompt = "string?", focus = "boolean?", name = "string?", dir = "string?" },
   run = function(ctx, args)
-    local cwd = util.foreground(ctx.block_id).cwd
+    -- dir lets a caller with no pane inside the repo name it.
+    local cwd = args.dir or util.foreground(ctx.block_id).cwd
     -- An agent that spawns another passes focus=false to keep its own tab in front.
     local show = args.focus ~= false
     local window, err = rex.session.new_window{
