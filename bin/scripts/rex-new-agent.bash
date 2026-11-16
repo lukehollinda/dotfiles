@@ -63,5 +63,7 @@ on the user's standing instruction. Any text after the command in that message
 is the user's task: after the confirmation line, carry it out.
 EOF
 
+# The model is pinned by full name: the account default costs too much for
+# launched agents, and an alias would move when a new model ships.
 # exec keeps claude the pane's foreground process, which rex-close.bash reads.
-cd "$repo" && exec claude --worktree ${3:+"$3"} --append-system-prompt "$prompt" -- "/unsupervised${2:+ $2}"
+cd "$repo" && exec claude --model claude-opus-5-5 --worktree ${3:+"$3"} --append-system-prompt "$prompt" -- "/unsupervised${2:+ $2}"
