@@ -29,7 +29,7 @@ rex.bind("cmd+k", "switch_tracked", { action = "session.switch" })
 rex.bind("cmd+p", "switch_tracked", { action = "pane.go_to" })
 for index = 1, 9 do
   rex.bind("cmd+[Digit" .. index .. "]", "switch_tracked",
-    { action = "client.tab.goto", args = { index = index } })
+    { action = "client.tab.goto", args = { index = index == 9 and -1 or index } })
 end
 
 -- Agents
