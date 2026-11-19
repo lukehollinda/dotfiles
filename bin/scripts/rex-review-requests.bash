@@ -14,13 +14,24 @@ case "${1:-}" in
     ;;
 --preview)
     mr=$(jq --arg url "$2" '.[] | select(.url == $url)' "$REVIEW_REQUESTS")
-    jq -r '"\(.reference) · @\(.author) · updated \(.updated_at[:10])",
-        .title,
-        "+\(.additions) −\(.deletions) · \(.files) files · pipeline: \(.pipeline // "none" | ascii_downcase)",
-        if .labels != "" then "labels: \(.labels)" else empty end' <<<"$mr"
-    printf '%*s\n' "${FZF_PREVIEW_COLUMNS:-40}" '' | tr ' ' '─'
-    jq -r '.description // ""' <<<"$mr" |
-        bat -l md --color=always --style=plain --wrap=auto --terminal-width="${FZF_PREVIEW_COLUMNS:-80}"
+    # fzf draws its scrollbar inside FZF_PREVIEW_COLUMNS.
+    cols=$((${FZF_PREVIEW_COLUMNS:-80} - 2))
+    IFS=$'\t' read -r title author updated additions deletions files pipeline labels < <(jq -r \
+        '[.title, .author, .updated_at[:10], .additions, .deletions, .files, (.pipeline // "none" | ascii_downcase), .labels] | @tsv' <<<"$mr")
+    case "$pipeline" in
+    success) colour=32 ;;
+    failed) colour=31 ;;
+    none) colour=0 ;;
+    *) colour=33 ;;
+    esac
+    # Folded before colouring, so fzf never splits a word and fold never counts escapes.
+    fold -s -w "$cols" <<<"$title" | sed $'s/.*/\e[1;36m&\e[0m/'
+    printf '@%s · updated %s\n' "$author" "$updated"
+    printf '\e[32m+%s\e[0m \e[31m−%s\e[0m · %s files · pipeline: \e[%sm%s\e[0m\n' \
+        "$additions" "$deletions" "$files" "$colour" "$pipeline"
+    [[ -n "$labels" ]] && fold -s -w "$cols" <<<"labels: $labels" | sed $'s/.*/\e[2m&\e[0m/'
+    printf '%*s\n' "$cols" '' | tr ' ' '─'
+    jq -r '.description // ""' <<<"$mr" | glow --style=dark --width="$cols" -
     exit
     ;;
 esac
@@ -31,7 +42,7 @@ trap 'rm -f "$REVIEW_REQUESTS"' EXIT
 
 self=$(printf %q "$0")
 url=$("$0" --list | fzf --delimiter='\t' --with-nth=2.. --header='ctrl-r: refresh' \
-    --preview="$self --preview {1}" --preview-window=right,50%,wrap \
+    --preview="$self --preview {1}" --preview-window=right,50%,wrap,noinfo \
     --bind="ctrl-r:reload($self --list refresh=true)" | cut -f1)
 [[ -z "$url" ]] && exit 0
 
