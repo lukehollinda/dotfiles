@@ -3,6 +3,7 @@
 require("sessions")
 require("agents")
 require("resize")
+require("gitlab")
 
 rex.bind("ctrl+a>ctrl+a", "pane.send_key", { key = "ctrl+a" })
 
