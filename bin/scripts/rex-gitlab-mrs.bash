@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Pick a merge request awaiting my review with fzf and open it in the browser.
-# The gitlab_review_requests action supplies the list; ctrl-r fetches it again.
+# Pick a merge request with fzf and open it in the browser. A Rex action
+# defined by mr_picker in rex/gitlab.lua supplies the list; ctrl-r fetches it
+# again.
+#   $1             = the action
 #   --list [ARGS]  = print the list as url<TAB>reference<TAB>title, passing ARGS
 #                    to the action, and keep the action's JSON for --preview
 #   --preview URL  = print the details of one merge request from that JSON
@@ -8,12 +10,12 @@
 case "${1:-}" in
 --list)
     shift
-    rex do gitlab_review_requests "$@" --json | tee "$REVIEW_REQUESTS" |
+    rex do "$MRS_ACTION" "$@" --json | tee "$MRS_JSON" |
         jq -r '.[] | [.url, .reference, .title] | @tsv'
     exit
     ;;
 --preview)
-    mr=$(jq --arg url "$2" '.[] | select(.url == $url)' "$REVIEW_REQUESTS")
+    mr=$(jq --arg url "$2" '.[] | select(.url == $url)' "$MRS_JSON")
     # fzf draws its scrollbar inside FZF_PREVIEW_COLUMNS.
     cols=$((${FZF_PREVIEW_COLUMNS:-80} - 2))
     IFS=$'\t' read -r title author updated additions deletions files pipeline labels < <(jq -r \
@@ -36,9 +38,10 @@ case "${1:-}" in
     ;;
 esac
 
-REVIEW_REQUESTS=$(mktemp) || exit 1
-export REVIEW_REQUESTS
-trap 'rm -f "$REVIEW_REQUESTS"' EXIT
+MRS_ACTION=$1
+MRS_JSON=$(mktemp) || exit 1
+export MRS_ACTION MRS_JSON
+trap 'rm -f "$MRS_JSON"' EXIT
 
 self=$(printf %q "$0")
 url=$("$0" --list | fzf --delimiter='\t' --with-nth=2.. --header='ctrl-r: refresh' \
