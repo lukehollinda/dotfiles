@@ -17,9 +17,7 @@ query {
         title
         draft
         webUrl
-        updatedAt
         reference(full: true)
-        author { username }
         reviewers { nodes { username mergeRequestInteraction { reviewState } } }
       }
     }
@@ -74,64 +72,32 @@ local function awaiting(user, include_drafts)
   return mrs
 end
 
-local function age_text(age)
-  if age < 60 then return age .. "s ago" end
-  if age < 3600 then return math.floor(age / 60) .. "m ago" end
-  return math.floor(age / 3600) .. "h ago"
-end
-
-local refresh_id = "\0refresh"
-
 rex.action{
   name = "gitlab_review_requests",
   title = "GitLab: Merge Requests Awaiting My Review…",
-  description = "Pick an open merge request that requests your review and open it in the browser.",
+  description = "Pick an open merge request that requests your review and open it in the browser. From `rex do`, return the list.",
   keywords = "mr merge request review reviewer gitlab",
-  args = { include_drafts = "boolean?" },
+  args = { include_drafts = "boolean?", refresh = "boolean?" },
   run = function(ctx, args)
+    -- rex-review-requests.bash calls back through `rex do` for the list.
+    if ctx.origin == "key" or ctx.origin == "palette" then
+      util.float{ util.scripts .. "rex-review-requests.bash" }
+      return
+    end
+
     local user, age = load()
-    if user == nil then
+    if user == nil or args.refresh then
       refresh()
-      user, age = load()
+      user = load()
     elseif age > stale_after then
-      -- This run shows the cached list; the next one gets the fresh one.
+      -- This run returns the cached list; the next one gets the fresh one.
       rex.exec.start(refresh_argv, { detach = true, stdout = false, stderr = false })
     end
 
-    while true do
-      local mrs = awaiting(user, args.include_drafts)
-      -- With nobody at a picker, as from `rex do`, the list is the result.
-      if ctx.origin ~= "key" and ctx.origin ~= "palette" then
-        local list = {}
-        for _, mr in ipairs(mrs) do
-          table.insert(list, { reference = mr.reference, title = mr.title, url = mr.webUrl })
-        end
-        return list
-      end
-
-      local items = { { id = refresh_id, title = "Refresh", subtitle = "Fetched " .. age_text(age), icon = "clock" } }
-      for _, mr in ipairs(mrs) do
-        table.insert(items, {
-          id = mr.webUrl,
-          title = mr.title,
-          subtitle = mr.reference .. " · @" .. mr.author.username,
-          detail = mr.updatedAt:sub(1, 10),
-          icon = "branch",
-        })
-      end
-      local choice = rex.ui.pick{
-        title = ("Awaiting my review (%d)"):format(#mrs),
-        placeholder = "Filter merge requests",
-        items = items,
-      }
-      if choice == nil then return end
-      if choice ~= refresh_id then
-        rex.exec{ "/usr/bin/open", choice }
-        return
-      end
-      -- A picker cannot change while it is open, so the next loop shows a new one.
-      refresh()
-      user, age = load()
+    local list = {}
+    for _, mr in ipairs(awaiting(user, args.include_drafts)) do
+      table.insert(list, { reference = mr.reference, title = mr.title, url = mr.webUrl })
     end
+    return list
   end,
 }
