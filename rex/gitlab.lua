@@ -2,8 +2,8 @@ local util = require("util")
 
 -- The mise shim runs glab only in a project that pins it.
 local glab = "/opt/homebrew/bin/glab"
-local cache = util.state_dir .. "/review-requests.json"
-local stamp = util.state_dir .. "/review-requests.stamp"
+local cache = util.state_dir .. "/gitlab-review-requests.json"
+local stamp = util.state_dir .. "/gitlab-review-requests.stamp"
 local stale_after = 60
 rex.exec{ "/bin/mkdir", "-p", util.state_dir }
 
@@ -18,6 +18,12 @@ query {
         draft
         webUrl
         reference(full: true)
+        description
+        updatedAt
+        author { username }
+        diffStatsSummary { additions deletions fileCount }
+        headPipeline { status }
+        labels { nodes { title } }
         reviewers { nodes { username mergeRequestInteraction { reviewState } } }
       }
     }
@@ -96,7 +102,21 @@ rex.action{
 
     local list = {}
     for _, mr in ipairs(awaiting(user, args.include_drafts)) do
-      table.insert(list, { reference = mr.reference, title = mr.title, url = mr.webUrl })
+      local labels = {}
+      for _, label in ipairs(mr.labels.nodes) do table.insert(labels, label.title) end
+      table.insert(list, {
+        reference = mr.reference,
+        title = mr.title,
+        url = mr.webUrl,
+        author = mr.author.username,
+        updated_at = mr.updatedAt,
+        additions = mr.diffStatsSummary.additions,
+        deletions = mr.diffStatsSummary.deletions,
+        files = mr.diffStatsSummary.fileCount,
+        pipeline = (mr.headPipeline or {}).status,
+        labels = table.concat(labels, ", "),
+        description = mr.description,
+      })
     end
     return list
   end,
