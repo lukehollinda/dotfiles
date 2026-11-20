@@ -5,9 +5,9 @@
 #
 # Killing nvim leaves its LSP servers running as orphans, so each nvim is asked
 # to quit first. Nothing closes while an nvim holds unsaved buffers, the worktree
-# has changes or commits that are neither pushed nor on the local default
-# branch, or, for a session, any pane runs Claude. A branch merged into the
-# local default branch is deleted with its worktree.
+# has changes or commits that are neither pushed nor on the default branch, or,
+# for a session, any pane runs Claude. A branch merged into the local default
+# branch is deleted with its worktree.
 #
 # Run without a terminal on stdin, as an agent does, it closes agent tabs only,
 # including the tab of a launch that failed, and reports a refusal on stderr
@@ -52,6 +52,8 @@ if [[ -n "$worktree" ]]; then
     [[ -n "$(git -C "$worktree" status --porcelain)" ]] && refuse "Uncommitted changes in $worktree."
     repo=$(dirname "$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)")
     default=$(git -C "$worktree" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
+    # Offline, the last fetched default branch stands in.
+    [[ -n "$default" ]] && git -C "$worktree" fetch --quiet origin "${default#origin/}"
     base=$(git -C "$worktree" rev-parse --abbrev-ref '@{u}' 2>/dev/null) || base=$default
     # The local default branch, which may hold merges that are not pushed.
     main=${default#origin/}
@@ -59,7 +61,7 @@ if [[ -n "$worktree" ]]; then
     [[ -n "$main" ]] || main=$(git -C "$repo" branch --show-current)
     git -C "$worktree" rev-parse --verify --quiet "refs/heads/$main" >/dev/null || main=$base
     [[ -n "$main" ]] || refuse "No default branch to compare the commits in $worktree against."
-    unpushed=$(git -C "$worktree" rev-list --count HEAD --not ${base:+"$base"} "$main") \
+    unpushed=$(git -C "$worktree" rev-list --count HEAD --not ${base:+"$base"} ${default:+"$default"} "$main") \
         || refuse "Could not count the unmerged commits in $worktree."
     (( unpushed > 0 )) && refuse "$unpushed commits in $worktree are not on ${base:+$base or }$main."
 elif [[ ! -t 0 ]]; then
