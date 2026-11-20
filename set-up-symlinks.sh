@@ -14,6 +14,7 @@ links=(
   "nvim|$HOME/.config/nvim"
   "nvim-pager|$HOME/.config/nvim-pager"
   "starship/starship.toml|$HOME/.config/starship.toml"
+  "karabiner|$HOME/.config/karabiner"
 )
 
 for entry in "${links[@]}"; do
