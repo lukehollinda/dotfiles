@@ -6,8 +6,8 @@
 # Killing nvim leaves its LSP servers running as orphans, so each nvim is asked
 # to quit first. Nothing closes while an nvim holds unsaved buffers, the worktree
 # has changes or commits that are neither pushed nor on the default branch, or,
-# for a session, any pane runs Claude. A branch merged into the local default
-# branch is deleted with its worktree.
+# for a session, any pane runs Claude. A branch whose changes are all on the
+# default branch is deleted with its worktree, even after a squash or rebase.
 #
 # Run without a terminal on stdin, as an agent does, it closes agent tabs only,
 # including the tab of a launch that failed, and reports a refusal on stderr
@@ -59,11 +59,22 @@ if [[ -n "$worktree" ]]; then
     main=${default#origin/}
     # A repo without origin/HEAD has no named default; the main checkout's branch stands in.
     [[ -n "$main" ]] || main=$(git -C "$repo" branch --show-current)
-    git -C "$worktree" rev-parse --verify --quiet "refs/heads/$main" >/dev/null || main=$base
+    if git -C "$worktree" rev-parse --verify --quiet "refs/heads/$main" >/dev/null; then
+        targets="$default $main"
+    else
+        main=$base targets=$default
+    fi
     [[ -n "$main" ]] || refuse "No default branch to compare the commits in $worktree against."
     unpushed=$(git -C "$worktree" rev-list --count HEAD --not ${base:+"$base"} ${default:+"$default"} "$main") \
         || refuse "Could not count the unmerged commits in $worktree."
-    (( unpushed > 0 )) && refuse "$unpushed commits in $worktree are not on ${base:+$base or }$main."
+    # A squash or rebase merge leaves the branch's changes on the default branch
+    # but not its commits, so merging the branch in again changes nothing.
+    merged=""
+    for ref in $targets; do
+        tree=$(git -C "$worktree" rev-parse --verify --quiet "$ref^{tree}") || continue
+        [[ "$(git -C "$worktree" merge-tree --write-tree "$ref" HEAD 2>/dev/null)" == "$tree" ]] && merged=$ref && break
+    done
+    (( unpushed > 0 )) && [[ -z "$merged" ]] && refuse "$unpushed commits in $worktree are not on ${base:+$base or }$main."
 elif [[ ! -t 0 ]]; then
     dead_launch || refuse "${cwd:-$block} is not in an agent worktree."
 else
@@ -112,6 +123,9 @@ if [[ -n "$worktree" ]]; then
     git -C "$worktree" worktree remove "$worktree" || refuse "Could not remove $worktree."
     if [[ -n "$branch" ]] && git -C "$repo" merge-base --is-ancestor "$branch" "$main"; then
         git -C "$repo" branch -d "$branch"
+    elif [[ -n "$branch" && -n "$merged" ]]; then
+        echo "Deleting $branch, which git does not count as merged: its changes are on $merged."
+        git -C "$repo" branch -D "$branch"
     fi
 fi
 if [[ -n "$window" ]]; then
