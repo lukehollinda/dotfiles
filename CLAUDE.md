@@ -136,6 +136,22 @@ There is no force flag. The branch is deleted with `git branch -d` only when it
 is merged into the local default branch. Without a terminal on stdin it never
 closes a whole session.
 
+## Loading new tools into a running agent
+
+`/reload-plugins` loads plugin changes into a running Claude session, and also
+picks up an MCP server added with `claude mcp add` after the session started
+(verified for an MCP server, not for a plugin install). Send it to the agent's
+pane:
+
+```sh
+rex send -s SESSION -b BLOCK '/reload-plugins'
+rex send-key -s SESSION -b BLOCK enter
+```
+
+It does not cover a Claude Code upgrade, a change to the model or the
+launcher's system prompt, or an install that changes `PATH` or other variables
+the login shell sets. Those need the agent resumed in a new pane.
+
 ## Benchmarking on this machine
 
 Timings are noisy; a single A/B run routinely reverses on repeat. Interleave the
