@@ -8,14 +8,19 @@
 # has changes or commits that are neither pushed nor on the default branch, or,
 # for a session, any pane runs Claude. A branch whose changes are all on the
 # default branch is deleted with its worktree, even after a squash or rebase.
+# Once the default branch has changed the same files, git can no longer see a
+# squash or rebase merge, so the caller may vouch for a merged commit: a
+# worktree whose HEAD is exactly that commit closes, and its branch is deleted.
 #
 # Run without a terminal on stdin, as an agent does, it closes agent tabs only,
 # including the tab of a launch that failed, and reports a refusal on stderr
 # with exit status 1.
-#   $1 = session, $2 = the pane to close from
+#   $1 = session, $2 = the pane to close from,
+#   $3 = optional, a commit known to be merged, such as an MR's head SHA
 
 session="$1"
 block="$2"
+vouched="$3"
 
 refuse() {
     echo "$1" >&2
@@ -74,6 +79,10 @@ if [[ -n "$worktree" ]]; then
         tree=$(git -C "$worktree" rev-parse --verify --quiet "$ref^{tree}") || continue
         [[ "$(git -C "$worktree" merge-tree --write-tree "$ref" HEAD 2>/dev/null)" == "$tree" ]] && merged=$ref && break
     done
+    if [[ -z "$merged" && -n "$vouched" ]] \
+        && [[ "$(git -C "$worktree" rev-parse --verify --quiet "$vouched^{commit}")" == "$(git -C "$worktree" rev-parse HEAD)" ]]; then
+        merged="$main, as the caller vouches"
+    fi
     (( unpushed > 0 )) && [[ -z "$merged" ]] && refuse "$unpushed commits in $worktree are not on ${base:+$base or }$main."
 elif [[ ! -t 0 ]]; then
     dead_launch || refuse "${cwd:-$block} is not in an agent worktree."
