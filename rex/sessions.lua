@@ -55,6 +55,23 @@ rex.action{
 }
 
 rex.action{
+  name = "home_session",
+  title = "Go to Home Session",
+  run = function(ctx)
+    local list = rex.call("session.list")
+    for _, session in ipairs(list and list.sessions or {}) do
+      if session.label == "home" then
+        if session.session_id ~= ctx.session_id then
+          remember(ctx.session_id)
+          rex.client.queue("session.select", { session_id = session.session_id })
+        end
+        return
+      end
+    end
+  end,
+}
+
+rex.action{
   name = "open_project",
   title = "Open Project…",
   run = function(ctx)
